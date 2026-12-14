@@ -1,0 +1,1212 @@
+/*
+ * eveses Connect — a field instrument, not a dashboard.
+ *
+ * 380×580, opened by somebody who is stuck on somebody else's signup form.
+ * The truth of this product is a code that may or may not arrive, so STATE is
+ * the loudest thing here and the brand is nearly silent.
+ *
+ * One visual grammar runs through everything: a 3px bar on the left edge says
+ * whether a thing is alive. Amber breathes (waiting), cyan is steady (it
+ * arrived), grey is flat (dead or out of stock), rose is a fault. The same
+ * bar marks an SMS order, an inbox, the proxy switch and the captcha card, so
+ * "is this working" is answered the same way in five panels.
+ *
+ * Nothing else moves. A waiting bar breathes at 2.4s and an arriving code
+ * flashes once; there is no other animation, because a 380px surface with
+ * things sliding about is a toy and this is used under time pressure.
+ *
+ * Type is doing work, not decoration. Section labels are small monospaced
+ * caps, as in the cabinet; every number, price, phone and code is monospaced
+ * with tabular figures so digits line up and a code can be read aloud.
+ * Buttons, tabs and prose are the system sans in sentence case.
+ */
+
+/* ─────────────────────────── tokens ─────────────────────────── */
+
+/* The cabinet's palette, so the add-on reads as the same product the moment
+   it opens: violet-black ink, signal cyan for anything live or primary, amber
+   for waiting, rose for a fault. Values are the brand tokens in the frontend's
+   styles.css (--color-brand-ink, --color-brand-signal, --color-brand-ink-line). */
+:root {
+  color-scheme: dark light;
+
+  --ground: #0b0714;
+  --panel: #130d1f;
+  --raise: #1b1429;
+  --rule: #2a2140;
+  --rule-soft: #1f1830;
+
+  --ink: #ece9f5;
+  --ink-2: #b3aec7;
+  --dim: #8c87a5;
+
+  /* The four things this product can ever be. Everything else is neutral. */
+  --wait: #f5a524;   /* holding a number, no code yet */
+  --live: #22d3ee;   /* it arrived / it is running — the brand signal */
+  --dead: #5f5878;   /* expired, cancelled, no stock */
+  --fail: #fb7185;   /* a fault we should own */
+
+  --wait-wash: #2a1c0c;
+  --live-wash: #0a2530;
+  --fail-wash: #2c0f1c;
+
+  /* Kept on :root — an override inside the light media block sits ABOVE the
+     .code rule in source order and loses at equal specificity. */
+  --code-ink: #67e8f9;
+  --on-live: #04121a;
+  --primary: linear-gradient(90deg, #22d3ee 0%, #7dd3fc 100%);
+
+  --ring: color-mix(in oklab, var(--live) 55%, transparent);
+
+  --mono: ui-monospace, "SF Mono", "JetBrains Mono", SFMono-Regular, Menlo,
+    Consolas, "Liberation Mono", monospace;
+  --sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+
+  --pad: 12px;
+  --r: 8px;
+}
+
+@media (prefers-color-scheme: light) {
+  :root {
+    --ground: #f5f3ee;
+    --panel: #ffffff;
+    --raise: #faf8f4;
+    --rule: #e2ddd3;
+    --rule-soft: #ece8e0;
+
+    --ink: #0b0714;
+    --ink-2: #3d3850;
+    --dim: #5c566e;
+
+    --wait: #a85d00;
+    --live: #0e7490;
+    --dead: #9a94a8;
+    --fail: #be123c;
+
+    --wait-wash: #fdf1df;
+    --live-wash: #e3f6fa;
+    --code-ink: #0b4f61;
+    --fail-wash: #fdeaee;
+    --on-live: #ffffff;
+    --primary: linear-gradient(90deg, #0e7490 0%, #0369a1 100%);
+  }
+}
+
+/* ─────────────────────────── frame ─────────────────────────── */
+
+* { box-sizing: border-box; }
+
+/* NO vw UNITS. NOT ON WIDTH EITHER.
+ *
+ * This is the same trap that `html { height: 100% }` set on the other axis,
+ * and it shipped the same way. A Chrome action popup is sized to its DOCUMENT,
+ * so at first layout the viewport is the initial containing block — a sliver.
+ * `width: min(380px, 100vw)` therefore resolved to 25px, Chrome drew a 25px
+ * window, and 100vw stayed 25px forever: the popup locked itself shut at one
+ * character wide.
+ *
+ * Every harness passed because each one forces a viewport (420px), where
+ * min() picks 380 and everything looks right. Only the browser's own popup,
+ * opened headed, shows it.
+ *
+ * So the width is definite. 380 is the design width and now also the actual
+ * one; a popup is not a responsive surface, and Chrome clamps and scales it
+ * under zoom without our help. Inner panels carry min-width: 0 and the body
+ * hides overflow-x, which is what keeps a zoomed layout from spilling. */
+html, body {
+  width: 380px;
+  margin: 0;
+}
+
+/* NO height on <html>, and none on body either.
+ *
+ * A Chrome popup sizes its window to the DOCUMENT. `html { height: 100% }`
+ * resolves against an initial containing block that, in a content-sized
+ * popup, is one pixel — so html measured 1px tall, Chrome drew a 1px window,
+ * and the add-on looked dead. Every other harness passes an explicit 380x580
+ * viewport, which is exactly why none of them saw it.
+ *
+ * A definite pixel height is what gives the flex column something to divide.
+ * It was a min-height, which let a long list push the document past 580: a
+ * hundred live numbers made the popup 6800px tall, Chrome capped the window at
+ * 600 and scrolled the WHOLE page, and the tabs and the Buy button scrolled away
+ * with it. Fixed, the panel is the only thing that scrolls. A window smaller
+ * than 580 (zoom, OS text scaling) is handled by fitPopupHeight() in popup.js,
+ * which shrinks this to the glass once the browser has said how tall it is. */
+body {
+  height: 580px;
+  display: flex;
+  flex-direction: column;
+  background: var(--ground);
+  color: var(--ink);
+  font: 13px/1.5 var(--sans);
+  -webkit-font-smoothing: antialiased;
+  overflow-x: hidden;
+}
+
+.screen {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-height: 0;
+  min-width: 0;
+}
+
+.screen[hidden] { display: none; }
+
+h2 {
+  margin: 16px 0 7px;
+  font: 600 9.5px/1 var(--mono);
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--dim);
+}
+
+/* A hairline that starts after the label — the rule is the section, not a box
+   around it. */
+h2::after {
+  content: "";
+  display: block;
+  margin-top: 6px;
+  border-top: 1px solid var(--rule);
+}
+
+/* ───────────────────── connect (first run) ───────────────────── */
+
+#connect {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 28px var(--pad) var(--pad);
+  text-align: left;
+}
+
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  margin-bottom: 14px;
+}
+
+.brand h1 {
+  margin: 0;
+  font: 800 20px/1 var(--sans);
+  letter-spacing: -0.02em;
+}
+
+/* The same tile the cabinet header and the toolbar button carry. */
+.logo {
+  flex: none;
+  display: block;
+  border-radius: 6px;
+}
+
+.brand .logo { border-radius: 8px; }
+
+/* The wordmark's period is the brand: a circle in signal cyan. */
+.brand h1 .dot {
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  margin-left: 2px;
+  border-radius: 50%;
+  background: #22d3ee;
+}
+
+.lede {
+  margin: 0 0 18px;
+  color: var(--ink-2);
+  font-size: 12.5px;
+  max-width: 32ch;
+}
+
+.pair {
+  margin-top: 14px;
+  padding: 11px 12px;
+  background: var(--panel);
+  border: 1px solid var(--rule);
+  border-left: 3px solid var(--wait);
+  border-radius: var(--r);
+}
+
+.pair-code {
+  margin: 7px 0;
+  font: 600 27px/1.1 var(--mono);
+  letter-spacing: 0.14em;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink);
+}
+
+#manual { margin-top: 12px; }
+
+/* ───────────────────── identity strip ───────────────────── */
+
+.whoami {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 9px var(--pad);
+  border-bottom: 1px solid var(--rule);
+  background: var(--panel);
+  font: 11px/1 var(--mono);
+  color: var(--dim);
+}
+
+.who {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+#whoami {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.wallet {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  flex: none;
+}
+
+/* The balance is money. It gets the monospace and the ink. */
+.bal {
+  font: 600 13px/1 var(--mono);
+  font-variant-numeric: tabular-nums;
+  color: var(--ink);
+}
+
+/* ───────────────────── permission notice ───────────────────── */
+
+.grant {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 10px var(--pad) 0;
+  padding: 8px 10px 8px 11px;
+  background: var(--wait-wash);
+  border: 1px solid color-mix(in oklab, var(--wait) 35%, transparent);
+  border-left: 3px solid var(--wait);
+  border-radius: var(--r);
+}
+
+.grant[hidden] { display: none; }
+.grant b { display: block; font-size: 12.5px; margin-bottom: 1px; }
+.grant .hint { display: block; }
+.grant .btn { flex: none; align-self: center; }
+
+/* ───────────────────── tab rail ───────────────────── */
+
+header {
+  display: flex;
+  align-items: stretch;
+  gap: 4px;
+  min-width: 0;
+  padding: 0 var(--pad);
+  border-bottom: 1px solid var(--rule);
+  background: var(--panel);
+  flex: none;
+  overflow: hidden;
+}
+
+.tabs {
+  display: flex;
+  flex: 1 1 0;
+  min-width: 0;
+  gap: 2px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.tabs::-webkit-scrollbar { display: none; }
+
+/* A rail, not pills. The selected tab is marked by a bar on the same axis as
+   every other state bar in this interface. */
+.tab {
+  position: relative;
+  flex: none;
+  padding: 11px 7px 10px;
+  background: none;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  color: var(--dim);
+  font: 600 12.5px/1 var(--sans);
+  letter-spacing: 0;
+  text-transform: none;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.tab:hover { color: var(--ink-2); }
+
+.tab[aria-selected="true"] {
+  color: var(--ink);
+  border-bottom-color: var(--live);
+}
+
+.tab[hidden] { display: none; }
+
+/* Below the design width the rail gives up letter-spacing before it gives up
+   tabs — a hidden tab is a product nobody can reach. */
+@media (max-width: 340px) {
+  .tab { padding: 10px 5px 9px; letter-spacing: 0.04em; font-size: 10px; }
+  .whoami, .panel, header, footer { --pad: 9px; }
+}
+
+/* The per-tab dot says "something is happening in there" without a number,
+   because a number would be a claim about how many. */
+.tdot {
+  display: inline-block;
+  width: 5px;
+  height: 5px;
+  margin-left: 5px;
+  border-radius: 50%;
+  background: transparent;
+  vertical-align: 1px;
+}
+
+.tdot.on { background: var(--live); }
+
+.tdot.wait,
+.tdot.waiting {
+  background: var(--wait);
+  animation: breathe 2.4s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tdot.wait, .tdot.waiting { animation: none; }
+}
+
+.icon {
+  flex: none;
+  align-self: center;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  background: none;
+  border: 0;
+  border-radius: var(--r);
+  color: var(--dim);
+  font-size: 13px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.icon:hover { color: var(--ink); background: var(--raise); }
+
+/* ───────────────────── panels ───────────────────── */
+
+/* The panel is the only thing that scrolls. */
+.panel {
+  flex: 1 1 auto;
+  min-height: 0;
+  min-width: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  padding: var(--pad);
+  scrollbar-width: thin;
+}
+
+.panel[hidden] { display: none; }
+
+.field { margin-bottom: 10px; }
+
+.lbl {
+  display: block;
+  margin-bottom: 4px;
+  font: 600 9px/1 var(--mono);
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--dim);
+}
+
+input[type="text"],
+input[type="password"],
+.cb-input {
+  width: 100%;
+  padding: 8px 9px;
+  background: var(--panel);
+  border: 1px solid var(--rule);
+  border-radius: var(--r);
+  color: var(--ink);
+  font: 13px/1.25 var(--sans);
+}
+
+/* Anything that is a credential or an identifier reads as one. */
+#proxy-creds,
+#captcha-token,
+#token {
+  font: 12px/1.3 var(--mono);
+  letter-spacing: 0.02em;
+}
+
+input:focus-visible,
+.cb-input:focus-visible {
+  outline: none;
+  border-color: var(--live);
+  box-shadow: 0 0 0 2px var(--ring);
+}
+
+input:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+input::placeholder { color: var(--dim); }
+
+/* ───────────────────── buttons ───────────────────── */
+
+.btn {
+  padding: 8px 11px;
+  background: var(--raise);
+  border: 1px solid var(--rule);
+  border-radius: var(--r);
+  color: var(--ink);
+  font: 600 12.5px/1.2 var(--sans);
+  letter-spacing: 0;
+  text-transform: none;
+  cursor: pointer;
+}
+
+.btn:hover:not(:disabled) { border-color: var(--dim); }
+
+.btn:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 2px var(--ring);
+}
+
+.btn:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.btn.block {
+  display: flex;
+  width: 100%;
+  margin-top: 8px;
+  justify-content: center;
+  align-items: center;
+  gap: 8px;
+}
+
+.btn.primary {
+  /* The solid colour under the gradient is the one contrast is measured on. */
+  background-color: var(--live);
+  background-image: var(--primary);
+  border-color: transparent;
+  color: var(--on-live);
+}
+
+.btn.primary:hover:not(:disabled) {
+  filter: brightness(1.08);
+}
+
+/* A disabled primary reads as "not yet", not as a faded version of "go": the
+   gradient is what says "press me", so it goes. */
+.btn.primary:disabled {
+  background: var(--raise);
+  background-image: none;
+  border-color: var(--rule);
+  color: var(--dim);
+  opacity: 1;
+}
+
+.btn.tiny {
+  padding: 4px 8px;
+  font-size: 11px;
+}
+
+.btn.link {
+  width: 100%;
+  margin-top: 9px;
+  padding: 6px 0;
+  background: none;
+  border: 0;
+  color: var(--dim);
+  text-transform: none;
+  letter-spacing: 0;
+  font: 12px/1.3 var(--sans);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.btn.link:hover { color: var(--ink-2); }
+
+/* Price sits at the right edge, monospaced, so the eye can compare two
+   buttons without reading them. */
+.btn.price { justify-content: space-between; white-space: nowrap; }
+
+.btn.price b {
+  font: 600 12px/1 var(--mono);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0;
+}
+
+.row {
+  display: flex;
+  gap: 7px;
+  margin-top: 7px;
+}
+
+.row .btn { flex: 1; }
+
+/* ───────────────────── rows: the signal grammar ───────────────────── */
+
+.rows {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.rows li {
+  position: relative;
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  margin-bottom: 6px;
+  padding: 9px 10px 9px 12px;
+  background: var(--panel);
+  border: 1px solid var(--rule);
+  border-radius: var(--r);
+}
+
+/* The bar. Every row carries one; its colour is the whole status. */
+.rows li::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: 4px;
+  border-radius: var(--r) 0 0 var(--r);
+  background: var(--dead);
+}
+
+.rows li.waiting::before {
+  background: var(--wait);
+  box-shadow: 0 0 8px color-mix(in oklab, var(--wait) 55%, transparent);
+  animation: breathe 2.4s ease-in-out infinite;
+}
+
+.rows li.done::before,
+.rows li.delivered::before,
+.rows li.live::before {
+  box-shadow: 0 0 8px color-mix(in oklab, var(--live) 50%, transparent);
+}
+
+.rows li.done::before,
+.rows li.delivered::before,
+.rows li.live::before { background: var(--live); }
+
+.rows li.failed::before,
+.rows li.cancelled::before { background: var(--fail); }
+
+/* Rows built with only a status dot (accounts, inboxes, marketplace) had a
+   grey bar beside a cyan or amber dot — two signals saying different things.
+   The bar follows the dot. */
+.rows li:has(> .status.waiting)::before { background: var(--wait); }
+.rows li:has(> .status.done)::before { background: var(--live); }
+.rows li:has(> .status.failed)::before { background: var(--fail); }
+
+@keyframes breathe {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.32; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .rows li.waiting::before { animation: none; }
+}
+
+.row-main {
+  flex: 1;
+  min-width: 0;
+}
+
+.row-title {
+  font: 600 12.5px/1.3 var(--sans);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* A phone number, an address, an order id — always monospace. */
+.row-sub {
+  margin-top: 2px;
+  font: 11px/1.4 var(--mono);
+  color: var(--ink-2);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.row-note {
+  margin-top: 3px;
+  font: 11px/1.4 var(--sans);
+  color: var(--dim);
+}
+
+.row-actions {
+  display: flex;
+  flex: none;
+  gap: 5px;
+  align-items: center;
+}
+
+/* An action attached to a row is subordinate to it. "Cancel in 53s" was
+   reading louder than the phone number it belongs to. */
+.row-actions .btn {
+  padding: 5px 7px;
+  background: none;
+  border-color: var(--rule-soft);
+  color: var(--ink-2);
+  font-size: 11.5px;
+  border-radius: 6px;
+}
+
+/* The one thing to do next on a row (Send code, Open) still reads as such. */
+/* "Cancel in 53s" — the seconds come from data-left, see smsRow(). */
+.btn[data-left]::after { content: " in " attr(data-left) "s"; }
+
+.row-actions .btn.primary {
+  border-color: color-mix(in oklab, var(--live) 55%, transparent);
+  color: var(--live);
+}
+
+.row-actions .btn:hover:not(:disabled) {
+  color: var(--ink-2);
+  border-color: var(--dim);
+}
+
+/* The code is the thing the customer came for. It gets the largest type on
+   the screen and it flashes once when it lands. */
+.code {
+  display: inline-block;
+  margin-top: 5px;
+  padding: 4px 8px;
+  background: var(--live-wash);
+  border: 1px solid color-mix(in oklab, var(--live) 40%, transparent);
+  border-radius: var(--r);
+  color: var(--code-ink);
+  font: 600 17px/1.15 var(--mono);
+  letter-spacing: 0.1em;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+  animation: land 180ms ease-out;
+}
+
+/* A revealed purchase can be hundreds of characters, or several credentials
+   joined by newlines. It wraps inside the row, one credential per line,
+   instead of widening the panel by 3000px. */
+.code {
+  max-width: 100%;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+/* Every row reserves a .code for what it will reveal later. Empty, it drew a
+   small outlined pill under each account and marketplace order. */
+.code:empty { display: none; }
+
+@keyframes land {
+  from { background: var(--live); color: var(--on-live); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .code { animation: none; }
+}
+
+.unread .row-title::after {
+  content: "";
+  display: inline-block;
+  width: 5px;
+  height: 5px;
+  margin-left: 6px;
+  border-radius: 50%;
+  background: var(--live);
+  vertical-align: 2px;
+}
+
+/* ───────────────────── empty and fault ───────────────────── */
+
+/* An empty list is a fact, not a hole. A struck rule says "checked, nothing
+   here" rather than leaving the panel looking unfinished. */
+.empty {
+  margin: 8px 0;
+  padding: 9px 0;
+  border-top: 1px dashed var(--rule);
+  color: var(--dim);
+  font-size: 12px;
+}
+
+.empty[hidden] { display: none; }
+
+.hint {
+  margin: 4px 0 0;
+  color: var(--dim);
+  font-size: 11.5px;
+  line-height: 1.45;
+}
+
+.hint[hidden] { display: none; }
+
+.warn {
+  margin: 8px 0 0;
+  padding: 8px 10px;
+  background: var(--wait-wash);
+  border-left: 3px solid var(--wait);
+  border-radius: 0 var(--r) var(--r) 0;
+  color: var(--ink-2);
+  font-size: 11.5px;
+}
+
+.warn[hidden] { display: none; }
+
+.error {
+  margin: 8px 0 0;
+  padding: 8px 10px;
+  background: var(--fail-wash);
+  border-left: 3px solid var(--fail);
+  border-radius: 0 var(--r) var(--r) 0;
+  color: var(--fail);
+  font-size: 11.5px;
+}
+
+.error[hidden] { display: none; }
+
+/* ───────────────────── proxy ───────────────────── */
+
+.switchbox {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 11px 12px;
+  background: var(--panel);
+  border: 1px solid var(--rule);
+  border-left: 3px solid var(--dead);
+  border-radius: var(--r);
+  margin-bottom: 12px;
+}
+
+/* The switch carries the same grammar: the left edge answers "is it on". */
+.switchbox:has(.switch[aria-checked="true"]) {
+  border-left-color: var(--live);
+  background: var(--live-wash);
+}
+
+.switch-title {
+  font: 600 12.5px/1.3 var(--sans);
+}
+
+.switch {
+  flex: none;
+  position: relative;
+  width: 40px;
+  height: 22px;
+  padding: 0;
+  background: var(--raise);
+  border: 1px solid var(--rule);
+  border-radius: 11px;
+  cursor: pointer;
+}
+
+.switch::after {
+  content: "";
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: var(--dim);
+  transition: transform 140ms ease, background 140ms ease;
+}
+
+.switch[aria-checked="true"] {
+  background: color-mix(in oklab, var(--live) 22%, transparent);
+  border-color: var(--live);
+}
+
+.switch[aria-checked="true"]::after {
+  transform: translateX(18px);
+  background: var(--live);
+}
+
+.switch:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 2px var(--ring);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .switch::after { transition: none; }
+}
+
+/* A segmented gauge, not a progress bar: this is a quantity remaining, and
+   ticks are how an instrument shows one. */
+.meter { margin: 12px 0; }
+
+.meter-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  margin-bottom: 5px;
+  font: 600 9px/1 var(--mono);
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--dim);
+}
+
+.meter-head b {
+  font: 600 12px/1 var(--mono);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0;
+  text-transform: none;
+  color: var(--ink);
+}
+
+.meter-bar {
+  position: relative;
+  height: 6px;
+  background: var(--raise);
+  border: 1px solid var(--rule);
+  border-radius: 2px;
+  overflow: hidden;
+}
+
+.meter-bar::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: repeating-linear-gradient(
+    90deg,
+    transparent 0 9px,
+    var(--ground) 9px 10px
+  );
+  opacity: 0.55;
+  pointer-events: none;
+}
+
+.meter-bar i {
+  display: block;
+  height: 100%;
+  background: var(--live);
+}
+
+.check {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin-top: 14px;
+  font-size: 12px;
+  color: var(--ink-2);
+  cursor: pointer;
+}
+
+.check input { margin: 1px 0 0; accent-color: var(--live); }
+
+/* ───────────────────── captcha card ───────────────────── */
+
+.card {
+  position: relative;
+  padding: 11px 12px 11px 13px;
+  background: var(--panel);
+  border: 1px solid var(--rule);
+  border-radius: var(--r);
+}
+
+.card::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: 3px;
+  border-radius: var(--r) 0 0 var(--r);
+  background: var(--dead);
+}
+
+.card.waiting::before,
+.card.solving::before {
+  background: var(--wait);
+  animation: breathe 2.4s ease-in-out infinite;
+}
+
+.card.solved::before,
+.card.captcha-found::before { background: var(--live); }
+.card.failed::before { background: var(--fail); }
+
+.card-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+}
+
+.card-main { flex: 1; min-width: 0; }
+
+.card-title {
+  font: 600 13px/1.35 var(--sans);
+}
+
+.status {
+  flex: none;
+  width: 7px;
+  height: 7px;
+  margin-top: 5px;
+  opacity: 0.85;
+  border-radius: 50%;
+  background: var(--dead);
+}
+
+.status { position: relative; }
+
+.status.waiting, .status.solving { background: var(--wait); }
+
+/* A ring that opens and fades: "still going", legible at 7px where a colour
+   change alone is not. */
+.status.waiting::before,
+.status.solving::before {
+  content: "";
+  position: absolute;
+  inset: -4px;
+  border: 1px solid var(--wait);
+  border-radius: 50%;
+  animation: pulse 2.4s ease-out infinite;
+}
+
+@keyframes pulse {
+  0% { transform: scale(0.72); opacity: 0.9; }
+  70%, 100% { transform: scale(1.35); opacity: 0; }
+}
+
+.status.done, .status.solved { background: var(--live); }
+.status.failed { background: var(--fail); }
+
+@media (prefers-reduced-motion: reduce) {
+  .card.waiting::before,
+  .card.solving::before,
+  .status.waiting::before,
+  .status.solving::before { animation: none; }
+}
+
+/* ───────────────────── combobox listboxes ───────────────────── */
+
+.cb-list {
+  position: fixed;
+  z-index: 60;
+  max-height: 208px;
+  margin: 0;
+  padding: 3px;
+  overflow-y: auto;
+  list-style: none;
+  background: var(--panel);
+  border: 1px solid var(--rule);
+  border-radius: var(--r);
+  box-shadow: 0 10px 28px rgb(0 0 0 / 0.45);
+}
+
+.cb-list[hidden] { display: none; }
+
+.cb-opt {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 7px 8px;
+  border-radius: 3px;
+  cursor: pointer;
+  font-size: 12.5px;
+}
+
+/* A 90-character domain is cut with an ellipsis; the price keeps its place. */
+.cb-opt > span:first-child {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cb-opt > .cb-sub { flex: none; }
+
+.cb-opt:hover,
+.cb-opt[aria-selected="true"] {
+  background: var(--raise);
+}
+
+/* The price inside an option is a number among words — monospace it so the
+   list can be scanned down the right edge. */
+.cb-opt b {
+  flex: none;
+  font: 600 11.5px/1 var(--mono);
+  font-variant-numeric: tabular-nums;
+  color: var(--ink-2);
+}
+
+.cb-more {
+  padding: 6px 8px;
+  color: var(--dim);
+  font-size: 11px;
+  text-align: center;
+}
+
+/* ───────────────────── modal ───────────────────── */
+
+.modal {
+  position: fixed;
+  inset: 0;
+  z-index: 80;
+  display: flex;
+  align-items: flex-end;
+  background: rgb(0 0 0 / 0.55);
+}
+
+.modal[hidden] { display: none; }
+
+.modal-card {
+  animation: rise 140ms cubic-bezier(0.2, 0.8, 0.3, 1);
+  width: 100%;
+  max-height: 86vh;
+  display: flex;
+  flex-direction: column;
+  background: var(--panel);
+  border-top: 1px solid var(--rule);
+  border-radius: 8px 8px 0 0;
+}
+
+@keyframes rise {
+  from { transform: translateY(14px); opacity: 0.6; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .modal-card { animation: none; }
+}
+
+.modal-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 11px 12px;
+  border-bottom: 1px solid var(--rule);
+}
+
+.modal-head b {
+  font: 600 13px/1.3 var(--sans);
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+.modal-body {
+  padding: 12px;
+  overflow-y: auto;
+}
+
+/* ───────────────────── message view ───────────────────── */
+
+.msg {
+  padding: 10px 11px;
+  margin-bottom: 8px;
+  background: var(--raise);
+  border: 1px solid var(--rule);
+  border-radius: var(--r);
+}
+
+.msg-top {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  font: 11px/1.3 var(--mono);
+  color: var(--dim);
+}
+
+.msg-subject {
+  margin: 4px 0 6px;
+  font: 600 12.5px/1.35 var(--sans);
+}
+
+.msg-body {
+  white-space: pre-wrap;
+  word-break: break-word;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--ink-2);
+}
+
+/* ───────────────────── footer ───────────────────── */
+
+footer {
+  flex: none;
+  min-width: 0;
+  padding: 7px var(--pad);
+  background: var(--panel);
+  border-top: 1px solid var(--rule);
+  font-size: 11.5px;
+  color: var(--dim);
+  min-height: 30px;
+}
+
+#result {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+#errbar {
+  display: flex;
+  align-items: baseline;
+  gap: 7px;
+}
+
+#errbar[hidden] { display: none; }
+
+#errbar b {
+  flex: none;
+  font: 600 9px/1.3 var(--mono);
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--fail);
+}
+
+#errtext {
+  flex: 1;
+  min-width: 0;
+  color: var(--ink-2);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+#errbar .icon { flex: none; width: 20px; height: 20px; font-size: 11px; }
+
+/* ───────────────────── spinner ───────────────────── */
+
+.spinner {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  margin-right: 5px;
+  border: 1.5px solid var(--rule);
+  border-top-color: var(--wait);
+  border-radius: 50%;
+  animation: spin 620ms linear infinite;
+  vertical-align: -1px;
+}
+
+@keyframes spin { to { transform: rotate(360deg); } }
+
+@media (prefers-reduced-motion: reduce) {
+  /* Stopped, not slowed. A 2s spin is still a spin. The dashed ring reads as
+     "working" without moving. */
+  .spinner {
+    animation: none;
+    border-style: dashed;
+    border-top-color: var(--wait);
+  }
+}
+
+/* Priced term menu in the modal (Extend). */
+.terms { display: flex; flex-direction: column; gap: 8px; }

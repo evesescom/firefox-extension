@@ -1,0 +1,244 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>eveses Connect</title>
+    <link rel="stylesheet" href="popup.css" />
+  </head>
+  <body>
+    <!-- CONNECT ─ one button, no copying anything -->
+    <section id="connect" class="screen" hidden>
+      <div class="brand">
+        <img class="logo" src="../icons/icon-48.png" alt="" width="28" height="28" />
+        <h1>eveses<i class="dot" aria-hidden="true"></i></h1>
+      </div>
+      <p class="lede">Numbers, proxies, captcha and inboxes — in the tab you’re already working in.</p>
+      <button id="connect-btn" class="btn primary block">Connect</button>
+      <div id="pair-code" class="pair" role="status" aria-live="polite" hidden>
+        <p class="hint">Approve this code in the tab that just opened:</p>
+        <div id="pair-code-value" class="pair-code"></div>
+        <p class="hint"><span class="spinner"></span> Waiting for approval…</p>
+      </div>
+      <p id="connect-error" class="error" hidden></p>
+      <button id="connect-manual" class="btn link">Paste an API key instead</button>
+      <div id="manual" hidden>
+        <input id="token" type="password" placeholder="API key" autocomplete="off" />
+        <button id="save-token" class="btn block">Save</button>
+      </div>
+    </section>
+
+    <!-- MAIN -->
+    <section id="main" class="screen" hidden>
+      <div class="whoami">
+        <!-- Which account this add-on is driving. Approval is a race, so an
+             add-on can end up connected to somebody else's account — and
+             without this nothing on screen would ever say so. -->
+        <span class="who">
+          <img class="logo" src="../icons/icon-32.png" alt="" width="18" height="18" />
+          <span id="whoami">—</span>
+        </span>
+        <!-- Every panel here spends the wallet, and until now none of them
+             showed what was left in it. A buy that fails for want of $0.30 is
+             not a message anyone should have to read to understand. -->
+        <span class="wallet">
+          <b id="balance" class="bal" title="Available balance">—</b>
+          <button id="topup" class="btn tiny">Top up</button>
+        </span>
+      </div>
+      <!-- Firefox hands out host access on request, not on install, and until
+           it is granted the buttons on pages never render and the proxy cannot
+           route — silently, with nothing anywhere saying why. -->
+      <div id="grant" class="grant" hidden>
+        <div>
+          <b>Allow site access</b>
+          <span class="hint">Needed for the on-page buttons and the proxy.</span>
+        </div>
+        <button id="grant-btn" class="btn primary">Allow</button>
+      </div>
+      <header>
+        <nav class="tabs" role="tablist" aria-label="Products">
+          <button class="tab" id="tab-sms" data-tab="sms" role="tab" aria-controls="panel-sms">SMS<i class="tdot" id="dot-sms" aria-hidden="true"></i></button>
+          <button class="tab" id="tab-email" data-tab="email" role="tab" aria-controls="panel-email">Mail<i class="tdot" id="dot-email" aria-hidden="true"></i></button>
+          <button class="tab" id="tab-proxy" data-tab="proxy" role="tab" aria-controls="panel-proxy">Proxy<i class="tdot" id="dot-proxy" aria-hidden="true"></i></button>
+          <button class="tab" id="tab-captcha" data-tab="captcha" role="tab" aria-controls="panel-captcha">Captcha<i class="tdot" id="dot-captcha" aria-hidden="true"></i></button>
+          <button class="tab" id="tab-accounts" data-tab="accounts" role="tab" aria-controls="panel-accounts">Accounts<i class="tdot" id="dot-accounts" aria-hidden="true"></i></button>
+        </nav>
+        <button id="settings-btn" class="icon" title="Disconnect" aria-label="Disconnect">⏻</button>
+      </header>
+
+      <!-- SMS ─ pick two things, press once, watch for the code -->
+      <div class="panel" id="panel-sms" role="tabpanel" aria-labelledby="tab-sms" tabindex="-1" hidden>
+        <div class="field">
+          <label class="lbl" for="sms-country">Country</label>
+          <input id="sms-country" class="cb-input" type="text" role="combobox"
+                 aria-expanded="false" aria-controls="sms-country-list"
+                 aria-autocomplete="list" autocomplete="off" spellcheck="false"
+                 placeholder="Search…" />
+        </div>
+        <div class="field">
+          <label class="lbl" for="sms-service">Service</label>
+          <input id="sms-service" class="cb-input" type="text" role="combobox"
+                 aria-expanded="false" aria-controls="sms-service-list"
+                 aria-autocomplete="list" autocomplete="off" spellcheck="false"
+                 placeholder="Search…" disabled />
+        </div>
+        <p id="sms-advisory" class="warn" hidden></p>
+        <button id="sms-buy" class="btn primary block price" disabled>
+          <span>Buy number</span><b id="sms-price"></b>
+        </button>
+        <p id="sms-meta" class="hint" hidden></p>
+
+        <h2>Live</h2>
+        <ul id="sms-orders" class="rows" aria-live="polite"></ul>
+        <p id="sms-empty" class="empty" hidden>Nothing running.</p>
+      </div>
+
+      <!-- MAIL ─ buy an inbox, read what lands in it -->
+      <div class="panel" id="panel-email" role="tabpanel" aria-labelledby="tab-email" tabindex="-1" hidden>
+        <div class="field">
+          <label class="lbl" for="email-domain">Domain</label>
+          <input id="email-domain" class="cb-input" type="text" role="combobox"
+                 aria-expanded="false" aria-controls="email-domain-list"
+                 aria-autocomplete="list" autocomplete="off" spellcheck="false"
+                 placeholder="Search…" />
+        </div>
+        <p id="email-disabled" class="hint" hidden>Rented inboxes aren’t on your plan.</p>
+        <button id="email-buy" class="btn primary block price" disabled>
+          <span>Rent inbox</span><b id="email-price"></b>
+        </button>
+
+        <h2>Inboxes</h2>
+        <ul id="email-list" class="rows"></ul>
+        <p id="email-empty" class="empty" hidden>No inboxes yet.</p>
+      </div>
+
+      <!-- PROXY ─ a switch, not a settings dialog -->
+      <div class="panel" id="panel-proxy" role="tabpanel" aria-labelledby="tab-proxy" tabindex="-1" hidden>
+        <p id="proxy-disabled" class="hint" hidden>Proxies aren’t on your plan.</p>
+        <div class="switchbox">
+          <div>
+            <div class="switch-title">Route this browser</div>
+            <div id="proxy-sub" class="hint">Off — you’re on your own connection</div>
+          </div>
+          <button id="master" class="switch" role="switch" aria-checked="false" aria-label="Route this browser through the proxy"></button>
+        </div>
+
+        <div class="field">
+          <label class="lbl" for="proxy-country">Exit country</label>
+          <input id="proxy-country" class="cb-input" type="text" role="combobox"
+                 aria-expanded="false" aria-controls="proxy-country-list"
+                 aria-autocomplete="list" autocomplete="off" spellcheck="false"
+                 placeholder="Any" />
+        </div>
+
+        <div class="meter">
+          <div class="meter-head"><span>Traffic left</span><b id="proxy-traffic">—</b></div>
+          <div class="meter-bar"><i id="proxy-bar" style="width:0%"></i></div>
+        </div>
+
+        <!-- The redesign dropped these, which left a customer unable to use the
+             proxy he had paid for anywhere outside this browser. -->
+        <h2>Credentials</h2>
+        <label class="lbl" for="proxy-creds">host : port : user : pass</label>
+        <input id="proxy-creds" type="password" readonly aria-label="Proxy credentials" />
+        <div class="row">
+          <button id="proxy-show" class="btn">Show</button>
+          <button id="proxy-copy" class="btn">Copy</button>
+        </div>
+
+        <div id="proxy-ips-block" hidden>
+          <h2>Your IPs</h2>
+          <ul id="proxy-ips" class="rows"></ul>
+          <p id="proxy-ips-empty" class="empty" hidden>No dedicated IPs yet.</p>
+        </div>
+
+        <div id="container-block">
+          <h2>Isolated container</h2>
+          <button id="proxy-open" class="btn block">Open a container in that country</button>
+        </div>
+
+        <h2>Buy traffic</h2>
+        <div class="field">
+          <label class="lbl" for="proxy-gb">How much</label>
+          <input id="proxy-gb" class="cb-input" type="text" role="combobox"
+                 aria-expanded="false" aria-controls="proxy-gb-list"
+                 aria-autocomplete="list" autocomplete="off" spellcheck="false"
+                 placeholder="How much?" />
+        </div>
+        <button id="proxy-buy" class="btn primary block price" disabled>
+          <span>Add traffic</span><b id="proxy-buy-price"></b>
+        </button>
+
+        <label class="check" for="webrtc-toggle">
+          <input id="webrtc-toggle" type="checkbox" />
+          <span>Stop WebRTC revealing your real address</span>
+        </label>
+        <p id="webrtc-note" class="hint">
+          Calls go out over UDP, which no proxy here covers. This closes that —
+          browser-wide, not just for eveses.
+        </p>
+      </div>
+
+      <!-- CAPTCHA ─ one button, a spinner, a tick -->
+      <div class="panel" id="panel-captcha" role="tabpanel" aria-labelledby="tab-captcha" tabindex="-1" hidden>
+        <div id="captcha-card" class="card">
+          <div class="card-row">
+            <span id="captcha-status-icon" class="status"></span>
+            <div class="card-main">
+              <div id="captcha-found" class="card-title" role="status" aria-live="polite">Checking this page…</div>
+              <div id="captcha-target" class="hint"></div>
+            </div>
+          </div>
+          <div id="captcha-cost" class="hint"></div>
+        </div>
+        <button id="captcha-solve" class="btn primary block" disabled>Solve it</button>
+        <button id="captcha-rescan" class="btn block">Scan again</button>
+        <div id="captcha-token-box" hidden>
+          <label class="lbl" for="captcha-token">Token</label>
+          <input id="captcha-token" type="text" readonly />
+          <button id="captcha-copy" class="btn block">Copy token</button>
+        </div>
+      </div>
+
+      <!-- ACCOUNTS -->
+      <div class="panel" id="panel-accounts" role="tabpanel" aria-labelledby="tab-accounts" tabindex="-1" hidden>
+        <ul id="accounts" class="rows"></ul>
+        <p id="accounts-empty" class="empty" hidden>No accounts yet.</p>
+        <p id="accounts-disabled" class="hint" hidden>Opening accounts isn’t enabled on your account.</p>
+        <h2>Marketplace</h2>
+        <ul id="market" class="rows"></ul>
+        <p id="market-empty" class="empty" hidden>No marketplace orders yet.</p>
+        <p id="market-error" class="error" hidden></p>
+      </div>
+
+      <footer>
+        <span id="result" role="status" aria-live="polite"></span>
+        <div id="errbar" role="alert" aria-live="assertive" hidden>
+          <b>Last error</b>
+          <span id="errtext"></span>
+          <button id="errclear" class="icon" aria-label="Dismiss">✕</button>
+        </div>
+      </footer>
+    </section>
+
+    <!-- Modal: an inbox, or one message -->
+    <div id="modal" class="modal" hidden>
+      <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="modal-title">
+        <div class="modal-head">
+          <b id="modal-title"></b>
+          <button id="modal-close" class="icon" aria-label="Close">✕</button>
+        </div>
+        <div id="modal-body" class="modal-body"></div>
+      </div>
+    </div>
+
+    <!-- Portalled listboxes: a scrolling panel would clip them -->
+    <ul id="sms-country-list" class="cb-list" role="listbox" aria-label="Country" hidden></ul>
+    <ul id="sms-service-list" class="cb-list" role="listbox" aria-label="Service" hidden></ul>
+    <ul id="email-domain-list" class="cb-list" role="listbox" aria-label="Domain" hidden></ul>
+    <ul id="proxy-country-list" class="cb-list" role="listbox" aria-label="Exit country" hidden></ul>
+    <ul id="proxy-gb-list" class="cb-list" role="listbox" aria-label="Traffic" hidden></ul>
+
+    <script type="module" src="popup.js"></script>
+  </body>
+</html>

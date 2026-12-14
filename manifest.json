@@ -1,0 +1,69 @@
+{
+  "manifest_version": 3,
+  "name": "eveses Connect",
+  "version": "0.11.0",
+  "description": "Buy a number, open a proxied container, solve the captcha in front of you, and open the accounts you bought — from one panel.",
+  "browser_specific_settings": {
+    "gecko": {
+      "id": "connect@eveses.com",
+      "strict_min_version": "140.0",
+      "data_collection_permissions": {
+        "required": [
+          "authenticationInfo",
+          "websiteActivity"
+        ]
+      }
+    }
+  },
+  "permissions": [
+    "storage",
+    "activeTab",
+    "clipboardWrite",
+    "alarms",
+    "contextualIdentities",
+    "cookies",
+    "privacy",
+    "proxy",
+    "scripting",
+    "webRequest",
+    "webRequestAuthProvider"
+  ],
+  "host_permissions": [
+    "https://api.eveses.com/*",
+    "https://web.telegram.org/*",
+    "<all_urls>"
+  ],
+  "background": {
+    "scripts": [
+      "background.js"
+    ],
+    "type": "module"
+  },
+  "action": {
+    "default_title": "eveses Connect",
+    "default_popup": "popup/popup.html",
+    "default_icon": {
+      "16": "icons/icon-16.png",
+      "32": "icons/icon-32.png"
+    }
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "<all_urls>"
+      ],
+      "js": [
+        "captcha.js",
+        "signup.js"
+      ],
+      "run_at": "document_idle",
+      "all_frames": false
+    }
+  ],
+  "icons": {
+    "16": "icons/icon-16.png",
+    "32": "icons/icon-32.png",
+    "48": "icons/icon-48.png",
+    "128": "icons/icon-128.png"
+  }
+}
